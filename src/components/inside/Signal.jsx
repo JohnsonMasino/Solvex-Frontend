@@ -1,4 +1,3 @@
-// src/pages/inside/SignalsPage.jsx
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
 import { createPortal } from 'react-dom'
 import { Link, useNavigate } from 'react-router-dom'
@@ -36,39 +35,22 @@ const RATE_TTL_MS = 30 * 1000 // reuse a fetched rate for 30s
 const RATE_REFRESH_MS = 20 * 1000 // refresh while the pop-up is open
 const PROVIDER_TIMEOUT_MS = 6000 // give up on slow providers after 6s
 
-const SIGNALS = [
-  { id: 1, name: 'Momentum Signals', description: 'Identifies strengthening price movement', price: 500 },
-  { id: 2, name: 'Oversold Reversal', description: 'Watches for potential rebounds after declines', price: 1000 },
-  { id: 3, name: 'Breakout Signals', description: 'Tracks potential moves beyond key price levels', price: 1500 },
-  { id: 4, name: 'Premium Trend Signals', description: 'Follows established market trends', price: 2000 },
-  { id: 5, name: 'Support & Resistance', description: 'Identifies reactions near important price levels', price: 2500 },
-  { id: 6, name: 'Volatility Expansion', description: 'Monitors potential increases in market volatility', price: 3000 },
-  { id: 7, name: 'Divergence Signals', description: 'Tracks differences between price and indicator movement', price: 3500 },
-  { id: 8, name: 'Multi-Timeframe Confluence', description: 'Combines analysis across multiple timeframes', price: 4000 },
-  { id: 9, name: 'Liquidity Flow Signals', description: 'Studies liquidity and trading activity', price: 4500 },
-  {
-    id: 10,
-    name: 'Institutional Market Insights',
-    description: 'Premium branding for a comprehensive market-analysis package',
-    price: 5000,
-  },
-]
+// The signal itself (id, name, description, tier, price) now comes from the backend.
+// Only the look of each tier lives here, keyed by `signal.tier`.
+const TIER_STYLES = {
+  Bronze: { title: 'Bronze', color: '#E0894B', Icon: Medal },
+  Silver: { title: 'Silver', color: '#C3CFDB', Icon: Star, filled: true },
+  Gold: { title: 'Gold', color: '#FFC83D', Icon: Star, filled: true },
+  Platinum: { title: 'Platinum', color: '#8FE3F0', Icon: Award },
+  Sapphire: { title: 'Sapphire', color: '#5B9DFF', Icon: Gem },
+  Emerald: { title: 'Emerald', color: '#3DDC97', Icon: Gem },
+  Ruby: { title: 'Ruby', color: '#FF6B81', Icon: Gem },
+  Amethyst: { title: 'Amethyst', color: '#B58CFF', Icon: Gem },
+  Diamond: { title: 'Diamond', color: '#7DF3FF', Icon: Gem, shimmer: true },
+  'Royal Diamond': { title: 'Royal Diamond', color: '#FFD76A', Icon: Crown, filled: true, shimmer: true },
+}
 
-// Tier is chosen by price: the highest tier whose `min` is <= the signal price
-const TIERS = [
-  { min: 500, title: 'Bronze', color: '#E0894B', Icon: Medal },
-  { min: 1000, title: 'Silver', color: '#C3CFDB', Icon: Star, filled: true },
-  { min: 1500, title: 'Gold', color: '#FFC83D', Icon: Star, filled: true },
-  { min: 2000, title: 'Platinum', color: '#8FE3F0', Icon: Award },
-  { min: 2500, title: 'Sapphire', color: '#5B9DFF', Icon: Gem },
-  { min: 3000, title: 'Emerald', color: '#3DDC97', Icon: Gem },
-  { min: 3500, title: 'Ruby', color: '#FF6B81', Icon: Gem },
-  { min: 4000, title: 'Amethyst', color: '#B58CFF', Icon: Gem },
-  { min: 4500, title: 'Diamond', color: '#7DF3FF', Icon: Gem, shimmer: true },
-  { min: 5000, title: 'Royal Diamond', color: '#FFD76A', Icon: Crown, filled: true, shimmer: true },
-]
-
-const tierFor = (price) => [...TIERS].reverse().find((t) => price >= t.min) || TIERS[0]
+const styleForTier = (tier) => TIER_STYLES[tier] || TIER_STYLES.Bronze
 
 const ASSETS = [
   { key: 'usdt', label: 'USDT', name: 'Tether USD', color: '#26A17B', dp: 2 },
@@ -77,20 +59,10 @@ const ASSETS = [
 ]
 
 const STEPS = [
-  { n: 1, text: 'Choose a signal' },
+  { n: 1, text: 'Review your signal' },
   { n: 2, text: 'See the live crypto amount' },
   { n: 3, text: 'Pay on the deposit page' },
 ]
-
-const container = {
-  hidden: {},
-  show: { transition: { staggerChildren: 0.06, delayChildren: 0.04 } },
-}
-
-const item = {
-  hidden: { opacity: 0, y: 14 },
-  show: { opacity: 1, y: 0, transition: { duration: 0.35, ease: 'easeOut' } },
-}
 
 const ghostBtn =
   'inline-flex h-11 items-center justify-center gap-2 rounded-xl border border-white/15 px-5 text-[13px] font-medium text-slate-200 transition-colors hover:border-white/30 hover:text-white focus:outline-none focus-visible:ring-2 focus-visible:ring-[#3DDC97]/70 disabled:cursor-not-allowed disabled:opacity-60 sm:text-sm'
@@ -239,7 +211,18 @@ function useLiveRates(prefetch, watch) {
    HELPERS
 ──────────────────────────────────────────────── */
 
-const usdFmt = new Intl.NumberFormat('en-US', { style: 'currency', currency: 'USD', maximumFractionDigits: 0 })
+const usdWhole = new Intl.NumberFormat('en-US', { style: 'currency', currency: 'USD', maximumFractionDigits: 0 })
+const usdCents = new Intl.NumberFormat('en-US', {
+  style: 'currency',
+  currency: 'USD',
+  minimumFractionDigits: 2,
+  maximumFractionDigits: 2,
+})
+// Admin-set prices can have cents ($1,500.50), so only drop the decimals for whole amounts
+const usdFmt = {
+  format: (v) => (Number.isInteger(v) ? usdWhole.format(v) : usdCents.format(v)),
+}
+
 const rateFmt = new Intl.NumberFormat('en-US', {
   style: 'currency',
   currency: 'USD',
@@ -247,7 +230,7 @@ const rateFmt = new Intl.NumberFormat('en-US', {
   maximumFractionDigits: 4,
 })
 
-// Rounds UP so the user never sends slightly less than the plan price
+// Rounds UP so the user never sends slightly less than the signal price
 const ceilTo = (v, d) => {
   const f = 10 ** d
   return (Math.ceil(v * f - 1e-9) / f).toFixed(d)
@@ -259,6 +242,20 @@ function calcAmounts(usd, rates) {
     usdt: ceilTo(usd / rates.usdt, 2),
     btc: ceilTo(usd / rates.btc, 8),
     eth: ceilTo(usd / rates.eth, 6),
+  }
+}
+
+// Turns the API's `data.signal` into a safe object, or null if it is missing / invalid
+function normalizeSignal(raw) {
+  if (!raw) return null
+  const price = Number(raw.price)
+  if (!Number.isFinite(price) || price <= 0) return null
+  return {
+    id: raw.id,
+    name: raw.name || 'Trading signal',
+    description: raw.description || '',
+    tier: raw.tier,
+    price,
   }
 }
 
@@ -412,7 +409,7 @@ function HeaderCard({ eligible, reduce }) {
               )}
             </div>
             <p className="mt-1 text-[13px] leading-relaxed text-slate-300 sm:text-sm">
-              Pick a signal package, see the exact amount in BTC, ETH or USDT, then pay from your deposit page.
+              Your signal package is ready. See the exact amount in BTC, ETH or USDT, then pay from your deposit page.
             </p>
           </div>
         </div>
@@ -440,13 +437,9 @@ function HeaderCard({ eligible, reduce }) {
 
 function CheckingSkeleton() {
   return (
-    <div role="status" aria-label="Checking your eligibility" className="space-y-3 sm:space-y-4">
+    <div role="status" aria-label="Checking your eligibility" className="mx-auto w-full max-w-md">
       <span className="sr-only">Checking your eligibility…</span>
-      <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 sm:gap-4">
-        {[0, 1, 2, 3].map((i) => (
-          <Block key={i} className="h-48" />
-        ))}
-      </div>
+      <Block className="h-48" />
     </div>
   )
 }
@@ -508,19 +501,20 @@ function DeniedCard({ reduce }) {
 }
 
 /* ────────────────────────────────────────────────
-   SIGNAL CARD
+   SIGNAL CARD (the one signal assigned to this user)
 ──────────────────────────────────────────────── */
 
-function SignalCard({ signal, index, onSelect, reduce }) {
-  const tier = tierFor(signal.price)
+function SignalCard({ signal, onSelect, reduce }) {
+  const tier = styleForTier(signal.tier)
   const { Icon } = tier
 
   return (
-    <motion.li
-      variants={item}
+    <motion.article
+      initial={reduce ? false : { opacity: 0, y: 14 }}
+      animate={{ opacity: 1, y: 0 }}
+      transition={{ duration: 0.35, ease: 'easeOut' }}
       whileHover={reduce ? undefined : { y: -4 }}
-      transition={{ type: 'spring', stiffness: 300, damping: 22 }}
-      className="relative flex flex-col overflow-hidden rounded-2xl bg-[#14212D] p-3 ring-1 ring-white/[0.04] sm:p-4"
+      className="relative mx-auto flex w-full max-w-md flex-col overflow-hidden rounded-2xl bg-[#14212D] p-3 ring-1 ring-white/[0.04] sm:p-4"
     >
       {/* tier-coloured top line + soft glow */}
       <span
@@ -547,7 +541,7 @@ function SignalCard({ signal, index, onSelect, reduce }) {
           className="grid h-12 w-12 shrink-0 place-items-center rounded-xl"
           style={{ backgroundColor: `${tier.color}22`, color: tier.color, boxShadow: `inset 0 0 0 1px ${tier.color}44` }}
           animate={reduce ? undefined : { y: [0, -2.5, 0] }}
-          transition={{ duration: 3 + (index % 3) * 0.4, repeat: Infinity, ease: 'easeInOut' }}
+          transition={{ duration: 3, repeat: Infinity, ease: 'easeInOut' }}
         >
           <Icon className="h-6 w-6" fill={tier.filled ? 'currentColor' : 'none'} aria-hidden="true" />
         </motion.span>
@@ -591,7 +585,7 @@ function SignalCard({ signal, index, onSelect, reduce }) {
           <ChevronRight className="h-3.5 w-3.5" aria-hidden="true" />
         </span>
       </button>
-    </motion.li>
+    </motion.article>
   )
 }
 
@@ -600,7 +594,7 @@ function SignalCard({ signal, index, onSelect, reduce }) {
 ──────────────────────────────────────────────── */
 
 function PayModal({ signal, rates, loading, failed, onReload, onClose, onProceed, reduce }) {
-  const tier = tierFor(signal.price)
+  const tier = styleForTier(signal.tier)
   const { Icon } = tier
   const closeRef = useRef(null)
   const amounts = useMemo(() => calcAmounts(signal.price, rates), [signal.price, rates])
@@ -806,20 +800,39 @@ export default function Signals() {
   const navigate = useNavigate()
 
   const [status, setStatus] = useState('checking') // checking | eligible | denied | error
+  const [signal, setSignal] = useState(null) // the one signal the admin assigned to this user
   const [errMsg, setErrMsg] = useState('')
   const [attempt, setAttempt] = useState(0)
-  const [selected, setSelected] = useState(null)
+  const [open, setOpen] = useState(false) // pay pop-up
 
-  const { rates, loading, failed, reload } = useLiveRates(status === 'eligible', Boolean(selected))
+  const { rates, loading, failed, reload } = useLiveRates(status === 'eligible', open)
 
-  // Eligibility check on every page open (state is only set inside the promise callbacks)
+  // Eligibility + assigned signal check on every page open (state is only set inside the promise callbacks)
   useEffect(() => {
     let live = true
     api
       .get('/api/signals/eligibility/')
       .then((res) => {
         if (!live) return
-        setStatus(res.data?.data?.eligible === true ? 'eligible' : 'denied')
+        const data = res.data?.data
+
+        if (data?.eligible !== true) {
+          setSignal(null)
+          setStatus('denied')
+          return
+        }
+
+        const s = normalizeSignal(data.signal)
+        if (!s) {
+          // Eligible but no usable signal came back: do not show an empty or wrong page
+          setSignal(null)
+          setErrMsg('We could not load your signal details. Please try again or contact support.')
+          setStatus('error')
+          return
+        }
+
+        setSignal(s)
+        setStatus('eligible')
       })
       .catch((err) => {
         if (!live) return
@@ -837,17 +850,17 @@ export default function Signals() {
     setAttempt((a) => a + 1)
   }
 
-  const close = useCallback(() => setSelected(null), [])
+  const close = useCallback(() => setOpen(false), [])
 
   const proceed = () => {
-    if (!selected || !rates) return
-    const a = calcAmounts(selected.price, rates)
+    if (!signal || !rates) return
+    const a = calcAmounts(signal.price, rates)
     navigate('/dashboard/deposit', {
       state: {
         fromSignal: {
-          id: selected.id,
-          name: selected.name,
-          usd: selected.price,
+          id: signal.id,
+          name: signal.name,
+          usd: signal.price,
           usdt: a.usdt,
           btc: a.btc,
           eth: a.eth,
@@ -875,19 +888,9 @@ export default function Signals() {
 
         {status === 'denied' && <DeniedCard reduce={reduce} />}
 
-        {status === 'eligible' && (
+        {status === 'eligible' && signal && (
           <>
-            <motion.ul
-              role="list"
-              className="grid grid-cols-1 gap-3 sm:grid-cols-2 sm:gap-4"
-              variants={container}
-              initial={reduce ? false : 'hidden'}
-              animate="show"
-            >
-              {SIGNALS.map((s, i) => (
-                <SignalCard key={s.id} signal={s} index={i} reduce={reduce} onSelect={() => setSelected(s)} />
-              ))}
-            </motion.ul>
+            <SignalCard signal={signal} reduce={reduce} onSelect={() => setOpen(true)} />
 
             <p className="px-1 pb-2 text-center text-[11px] leading-relaxed text-slate-500 sm:text-xs">
               Signals are market analysis, not financial advice. Trading involves risk, so only trade what you can
@@ -898,10 +901,10 @@ export default function Signals() {
       </div>
 
       <AnimatePresence>
-        {selected && (
+        {open && signal && (
           <PayModal
-            key={selected.id}
-            signal={selected}
+            key={signal.id}
+            signal={signal}
             rates={rates}
             loading={loading}
             failed={failed}
